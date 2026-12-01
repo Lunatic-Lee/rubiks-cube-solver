@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rubik's Cube Solver — two-phase, in your browser</title>
+<style>
+  :root { color-scheme: light dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    background: #101418; color: #e8ecf1; min-height: 100vh;
+    display: flex; flex-direction: column; align-items: center;
+  }
+  header { text-align: center; padding: 18px 12px 4px; }
+  header h1 { margin: 0 0 6px; font-size: 22px; }
+  header p { margin: 0; color: #9aa7b4; font-size: 14px; max-width: 640px; }
+  header p code { color: #c9d4de; }
+  main { display: flex; flex-wrap: wrap; gap: 24px; justify-content: center;
+         padding: 12px; width: 100%; max-width: 960px; }
+  /* --- 3D scene --- */
+  .scene {
+    width: 340px; height: 340px; perspective: 900px;
+    display: flex; align-items: center; justify-content: center;
+    touch-action: none; cursor: grab; user-select: none;
+  }
+  .scene:active { cursor: grabbing; }
+  .cube3d { position: relative; width: 0; height: 0;
+            transform-style: preserve-3d; }
+  .cubie { position: absolute; width: 54px; height: 54px; margin: -27px 0 0 -27px;
+           transform-style: preserve-3d; }
+  .face { position: absolute; inset: 2px; border-radius: 6px;
+          border: 2px solid #101418; box-sizing: border-box; }
+  .face.u { background: #ffffff; transform: rotateX(-90deg) translateZ(27px); }
+  .face.d { background: #ffd500; transform: rotateX(90deg) translateZ(27px); }
+  .face.f { background: #009e60; transform: translateZ(27px); }
+  .face.b { background: #0051ba; transform: rotateY(180deg) translateZ(27px); }
+  .face.r { background: #c41e3a; transform: rotateY(90deg) translateZ(27px); }
+  .face.l { background: #ff5800; transform: rotateY(-90deg) translateZ(27px); }
+  /* --- controls --- */
+  .panel { flex: 1 1 320px; max-width: 480px; display: flex; flex-direction: column; gap: 12px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  button {
+    font: inherit; font-size: 14px; padding: 8px 14px; border-radius: 8px;
+    border: 1px solid #3a4550; background: #1d2630; color: #e8ecf1; cursor: pointer;
+  }
+  button:hover:not(:disabled) { background: #28323e; }
+  button:disabled { opacity: 0.45; cursor: default; }
+  button.primary { background: #0b6fa4; border-color: #0b6fa4; }
+  button.primary:hover:not(:disabled) { background: #0d82bd; }
+  .status { font-size: 14px; color: #c9d4de; min-height: 20px; }
+  .status b { color: #fff; }
+  .moves {
+    font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 14px;
+    line-height: 1.9; background: #171d24; border: 1px solid #2a333e;
+    border-radius: 8px; padding: 10px 12px; min-height: 64px;
+    max-height: 180px; overflow-y: auto; word-break: break-word;
+  }
+  .moves .mv { padding: 1px 5px; border-radius: 4px; cursor: pointer; }
+  .moves .mv:hover { background: #26313d; }
+  .moves .mv.done { color: #7fb069; }
+  .moves .mv.now { background: #0b6fa4; color: #fff; }
+  label { font-size: 13px; color: #9aa7b4; display: block; margin-bottom: 4px; }
+  input[type="text"] {
+    width: 100%; font: inherit; font-size: 13px; padding: 8px 10px;
+    border-radius: 8px; border: 1px solid #3a4550; background: #171d24; color: #e8ecf1;
+  }
+  footer { padding: 8px 12px 24px; color: #6b7885; font-size: 12px; text-align: center; }
+  footer a { color: #8fb8d8; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Rubik's Cube Solver</h1>
+  <p>A from-scratch two-phase solver (Kociemba-style, no libraries) running
+  entirely in your browser. Drag the cube to orbit it. Scramble it, then
+  watch the solver unwind it — or paste any 54-letter facelet string.</p>
+</header>
+<main>
+  <div class="scene" id="scene" title="Drag to rotate the view">
+    <div class="cube3d" id="cube3d"></div>
+  </div>
+  <div class="panel">
+    <div class="row">
+      <button id="btnScramble" class="primary">Scramble</button>
+      <button id="btnSolve" class="primary">Solve</button>
+      <button id="btnReset">Reset</button>
+    </div>
+    <div class="row">
+      <button id="btnPrev" disabled>&#9664; Prev</button>
+      <button id="btnNext" disabled>Next &#9654;</button>
+      <button id="btnPlay" disabled>&#9654; Play</button>
+    </div>
+    <div class="status" id="status">Solved. Press <b>Scramble</b> to mix it up.</div>
+    <div class="moves" id="moves"><span style="color:#6b7885">Solution moves will appear here.</span></div>
+    <div>
+      <label for="facelets">Load a cube from its 54-letter facelet string
+        (U R F D L B faces, 9 letters each):</label>
+      <div class="row">
+        <input type="text" id="facelets" spellcheck="false" autocomplete="off"
+          placeholder="UUUUUUUUURRRRRRRRRFFFFFFFFFDDDDDDDDDLLLLLLLLLBBBBBBBBB">
+        <button id="btnLoad">Load</button>
+      </div>
+    </div>
+  </div>
+</main>
+<footer>
+  Same solver as the <a href="main.ts">make.fun entry (main.ts)</a> — the
+  competition program is a thin I/O wrapper around <a href="solver.js">solver.js</a>.
+  Deterministic: same cube, same solution, every run.
+</footer>
+<script type="module" src="demo.js"></script>
+</body>
+</html>
